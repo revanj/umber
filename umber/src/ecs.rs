@@ -1,5 +1,5 @@
 use std::{any::{Any, TypeId}, collections::hash_map::Entry, marker::PhantomData};
-use crate::{Component, component::{AddRemove, Get, GetMut}, entity::Entity, handle::{GlobalHandle, Handle}, storage::EcsStorageAssoc};
+use crate::{Component, component::{AddRemove, Get, GetMut}, entity::Entity, handle::{GlobalHandle, Handle}, query::{QueryBorrow, QueryBorrowMut, QueryTuple, QueryTupleMut, StoragePtrs}, storage::EcsStorageAssoc};
 use foldhash::{HashMap, HashMapExt};
 use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 
@@ -108,6 +108,28 @@ pub struct Ecs {
         self.get_mut::<T>(handle.entity)
     }
 
+    pub fn query<QT: QueryTuple>(&self) -> QueryBorrow<'_, QT> {
+        let ptrs = QT::fetch(self);
+        let shortest = QT::shortest(&ptrs);
+        
+        QueryBorrow {
+            _phantom: PhantomData,
+            storage_pointers: ptrs,
+            iter_ptr: shortest,
+        }
+    }
+
+    // concerningly this will happily compile with &self
+    pub fn query_mut<QT: QueryTupleMut>(&mut self) -> QueryBorrowMut<'_, QT> {
+        let ptrs = QT::fetch(self);
+        let shortest = QT::shortest(&ptrs);
+        
+        QueryBorrowMut {
+            _phantom: PhantomData,
+            storage_pointers: ptrs,
+            iter_ptr: shortest,
+        }
+    }
 }
 
 impl Default for Ecs {
