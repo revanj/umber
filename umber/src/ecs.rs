@@ -6,10 +6,11 @@ use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 pub struct Ecs {
     counter: AtomicU32,
     entities: Vec<Entity>,
-    globals: HashMap<TypeId, Box<dyn Any>>,
 
+    // pointers are Copy which skips the macro get_disjoint_mut dance
+    globals: HashMap<TypeId, *mut dyn Any>,
     // This stores the TypeId of the Storage, not the Component!! - rj
-    storages: HashMap<TypeId, Box<dyn Any>>,
+    storages: HashMap<TypeId, *mut dyn Any>,
 } impl Ecs {
     pub fn new() -> Self {
         Self {
@@ -28,7 +29,7 @@ pub struct Ecs {
     }
 
     pub fn add_global<T: 'static>(&mut self, value: T) -> GlobalHandle<T> {
-        self.globals.insert(TypeId::of::<T>(), Box::new(value));
+        self.globals.insert(TypeId::of::<T>(), Box::into_raw(Box::new(value)));
         GlobalHandle { _phantom: PhantomData }
     }
 
@@ -37,9 +38,7 @@ pub struct Ecs {
         let dyn_global = self.globals.get(&TypeId::of::<T>())
             .unwrap_or_else(|| panic!("no global variable of type {type_name}"));
 
-        dyn_global.downcast_ref::<T>()
-            // this panic will never happen
-            .unwrap_or_else(|| panic!("failed to cast dyn global to type {type_name}"))
+        unsafe{dyn_global.cast::<T>().as_ref_unchecked()}
     }
 
     pub fn get_global_mut<T: Component>(&mut self) -> &mut T {
@@ -47,9 +46,8 @@ pub struct Ecs {
 
         let dyn_global = self.globals.get_mut(&TypeId::of::<T>())
             .unwrap_or_else(|| panic!("no global variable of type {type_name}"));
-        dyn_global.downcast_mut::<T>()
-            // again, this panic will never happen
-            .unwrap_or_else(|| panic!("failed to cast dyn resource to type {type_name}"))
+
+        unsafe {dyn_global.cast::<T>().as_mut_unchecked()}
     }
 
     pub fn add<T: Component>(&mut self, entity: Entity, component: T) -> Handle<T> 
@@ -57,8 +55,11 @@ pub struct Ecs {
     {
         let storage_id = TypeId::of::<T::Storage>();
         let container = self.storages.entry(storage_id)
-            .or_insert(Box::new(T::Storage::new()));
-        container.downcast_mut::<T::Storage>().unwrap().add(entity, component);
+            .or_insert(Box::into_raw(Box::new(T::Storage::new())));
+        
+        unsafe {container.cast::<T::Storage>().as_mut_unchecked()}
+            .add(entity, component);
+
         Handle {
             entity,
             _phantom: PhantomData
@@ -70,7 +71,9 @@ pub struct Ecs {
     {
         let storage_id = TypeId::of::<T::Storage>();
         if let Entry::Occupied(mut container)  = self.storages.entry(storage_id) {
-            container.get_mut().downcast_mut::<T::Storage>().unwrap().remove(entity);
+            let storage_ptr = container.get_mut().cast::<T::Storage>();
+            let storage = unsafe {storage_ptr.as_mut_unchecked()};
+            storage.remove(entity);
         }
     }
     pub fn remove_by_handle<T: Component>(&mut self, handle: Handle<T>) 
@@ -81,21 +84,28 @@ pub struct Ecs {
 
     pub fn get<T: Component>(&self, entity: Entity) -> &T where T::Storage: Get<T> {
         let storage_id = TypeId::of::<T::Storage>();
-        self.storages[&storage_id].downcast_ref::<T::Storage>().unwrap().get(entity)
+        let storage_ptr = self.storages[&storage_id].cast::<T::Storage>();
+        let storage = unsafe {storage_ptr.as_ref_unchecked()};
+        storage.get(entity)
     }
-    pub fn get_by_handle<T: Component>(&self, handle: Handle<T>) -> &T where T::Storage: Get<T> {
-        let storage_id = TypeId::of::<T::Storage>();
-        self.storages[&storage_id].downcast_ref::<T::Storage>().unwrap().get(handle.entity)
+    pub fn get_by_handle<T>(&self, handle: Handle<T>) -> &T 
+    where T: Component, T::Storage: Get<T>
+    {
+        self.get::<T>(handle.entity)
     }
-    pub fn get_mut<T: Component>(&mut self, entity: Entity) -> &mut T where T::Storage: GetMut<T> {
+
+    pub fn get_mut<T>(&mut self, entity: Entity) -> &mut T
+    where T: Component, T::Storage: GetMut<T>
+    {
         let storage_id = TypeId::of::<T::Storage>();
-        self.storages.get_mut(&storage_id).unwrap()
-            .downcast_mut::<T::Storage>().unwrap().get_mut(entity)
+        let storage_ptr = self.storages[&storage_id].cast::<T::Storage>();
+        let storage = unsafe {storage_ptr.as_mut_unchecked()};
+        storage.get_mut(entity)
     }
-    pub fn get_mut_by_handle<T: Component>(&mut self, handle: Handle<T>) -> &mut T where T::Storage: GetMut<T> {
-        let storage_id = TypeId::of::<T::Storage>();
-        self.storages.get_mut(&storage_id).unwrap()
-            .downcast_mut::<T::Storage>().unwrap().get_mut(handle.entity)
+    pub fn get_mut_by_handle<T>(&mut self, handle: Handle<T>) -> &mut T
+    where T: Component, T::Storage: GetMut<T>
+    {
+        self.get_mut::<T>(handle.entity)
     }
 
 }
