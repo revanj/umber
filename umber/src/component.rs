@@ -1,10 +1,12 @@
-use crate::{storage::EcsStorageAssoc, entity::Entity};
+use crate::{entity::Entity, storage::{EcsStorageAssoc, StoragePtr}};
+
 
 pub trait Component: 'static {
     // tells the Ecs what to cast the dyn EcsContainer into
     type Storage: EcsStorageAssoc;
     
 }
+
 pub trait Get<T: Component> {
     fn get(&self, entity: Entity) -> &T;
 }
