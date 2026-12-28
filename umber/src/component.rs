@@ -1,4 +1,4 @@
-use crate::{entity::Entity, storage::{EcsStorageAssoc, StoragePtr}};
+use crate::{entity::Entity, storage::{EcsStorageAssoc}};
 
 
 pub trait Component: 'static {
