@@ -106,10 +106,9 @@ impl<A: QueryItem> QueryTuple for (A,) {
     }
 
     unsafe fn fetch_entity<'q>(ptrs: &Self::StoragePtrs, entity: Entity) -> Option<Self::Item<'q>> {
-        if let Some(ptr) = ptrs.0 {
-            let storage = unsafe {ptr.as_ref_unchecked()};
-            let component_ptr = storage.get_component_ptr(entity);
-            Some((unsafe {A::from_ptr(component_ptr.cast())},))
-        } else {None}
+        let ptr = ptrs.0?;
+        let storage = unsafe {ptr.as_ref_unchecked()};
+        let component_ptr = storage.get_component_ptr(entity)?;
+        Some((unsafe {A::from_ptr(component_ptr.cast())},))
     }
 }
