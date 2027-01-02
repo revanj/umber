@@ -1,4 +1,4 @@
-use crate::{Component, Ecs, entity::Entity, storage::{EcsStorage}};
+use crate::{Component, Ecs, entity::Entity, storage::{EcsStorage, sparse_set::SparseSet}};
 
 pub trait ReadOnlyQueryItem: QueryItem {}
 
@@ -59,17 +59,21 @@ impl ReadOnlyQueryItem for Entity {}
 impl QueryItem for Entity {
     type ItemType = Entity;
     type Item<'q> = Entity;
-    type StoragePtr = *mut Vec<Entity>;
+    type StoragePtr = *mut SparseSet<Entity>;
 
     fn fetch_storage(ecs: &Ecs) -> Option<Self::StoragePtr> {
         Some((&raw const ecs.entities).cast_mut())
     }
 
-    fn storage_ptr_to_dyn_storage(_storage_ptr: Option<Self::StoragePtr>) -> Option<*mut dyn EcsStorage> {
-        todo!()
+    fn storage_ptr_to_dyn_storage(storage_ptr: Option<Self::StoragePtr>) -> Option<*mut dyn EcsStorage> {
+        storage_ptr.map(|ptr| ptr as *mut dyn EcsStorage)
     }
 
-    unsafe fn storage_entity_to_item<'q>(_storage_ptr: Option<Self::StoragePtr>, entity: Entity) -> Option<Self::Item<'q>> {
-        Some(entity)
+    unsafe fn storage_entity_to_item<'q>(storage_ptr: Option<Self::StoragePtr>, entity: Entity) -> Option<Self::Item<'q>> {
+        // technically can directly return entity here
+        // maybe someone will call this function with an entity that doesn't exist?
+        let ptr = storage_ptr?;
+        let storage = unsafe {ptr.as_mut_unchecked()};
+        storage.component_ptr(entity).map(|_e| entity)
     }
 }

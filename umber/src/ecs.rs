@@ -1,11 +1,11 @@
 use std::{any::{Any, TypeId}, collections::hash_map::Entry, marker::PhantomData};
-use crate::{Component, component::{AddRemove, Get, GetMut}, entity::Entity, handle::{GlobalHandle, Handle}, query::{QueryBorrowMut, query_tuple::{QueryTuple, ReadOnlyQueryTuple}}};
+use crate::{Component, component::{AddRemove, Get, GetMut}, entity::Entity, handle::{GlobalHandle, Handle}, query::{QueryBorrowMut, query_tuple::{QueryTuple, ReadOnlyQueryTuple}}, storage::sparse_set::SparseSet};
 use foldhash::{HashMap, HashMapExt};
 use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 
 pub struct Ecs {
     counter: AtomicU32,
-    pub(crate) entities: Vec<Entity>,
+    pub(crate) entities: SparseSet<Entity>,
 
     // pointers are Copy which skips the macro get_disjoint_mut dance
     globals: HashMap<TypeId, *mut dyn Any>,
@@ -15,7 +15,7 @@ pub struct Ecs {
     pub fn new() -> Self {
         Self {
             counter: AtomicU32::new(0),
-            entities: Vec::new(),
+            entities: SparseSet::new(),
             globals: HashMap::new(),
             storages: HashMap::new(),
         }
@@ -24,7 +24,7 @@ pub struct Ecs {
     pub fn new_entity(&mut self) -> Entity {
         let ett = Entity::new(
             self.counter.fetch_add(1, SeqCst), 0);
-        self.entities.push(ett);
+        self.entities.insert(ett, ett);
         ett
     }
 
