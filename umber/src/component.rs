@@ -1,9 +1,9 @@
-use crate::{entity::Entity, storage::{EcsStorageAssoc}};
+use crate::{entity::Entity, storage::EcsStorage};
 
 
 pub trait Component: 'static {
     // tells the Ecs what to cast the dyn EcsContainer into
-    type Storage: EcsStorageAssoc;
+    type Storage: Default + EcsStorage;
     
 }
 

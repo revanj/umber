@@ -1,4 +1,4 @@
-use crate::entity::Entity;
+use crate::{entity::Entity, storage::EcsStorage};
 
 pub struct SparseSet<T> {
     sparse: Vec<u32>,
@@ -94,6 +94,9 @@ pub struct SparseSet<T> {
     fn iter(&self) -> DenseIterator<'_, T> {
         DenseIterator { slice_iter: self.dense.iter() }
     }
+    fn entity_iter(&self) -> EntityIterator<'_, T> {
+        EntityIterator { slice_iter: self.dense.iter() }
+    }
 
     fn iter_mut(&mut self) -> DenseMutIterator<'_, T> {
         DenseMutIterator { slice_iter: self.dense.iter_mut() }
@@ -108,40 +111,6 @@ impl <'a, T> Iterator for EntityIterator<'a, T> {
 
     fn next(&mut self) -> Option<Self::Item> {
         self.slice_iter.next().map(|(entity, _)| *entity)
-    }
-}
-
-pub struct EntityComponentIterator<'a, T> {
-    slice_iter: std::slice::Iter<'a, (Entity, T)>
-}
-impl <'a, T> Iterator for EntityComponentIterator<'a, T> {
-    type Item = (Entity, &'a T);
-
-    fn next(&mut self) -> Option<Self::Item> {
-        self.slice_iter.next().map(|(entity, value)| (*entity, value))
-    }
-}
-impl <'a, T> From<DenseIterator<'a, T>> for EntityComponentIterator<'a, T> {
-    fn from(value: DenseIterator<'a, T>) -> Self {
-        Self {
-            slice_iter: value.slice_iter,
-        }
-    }
-}
-
-pub struct EntityComponentMutIterator<'a, T> {
-    slice_iter: std::slice::IterMut<'a, (Entity, T)>
-}
-impl <'a, T> Iterator for EntityComponentMutIterator<'a, T> {
-    type Item = (Entity, &'a mut T);
-
-    fn next(&mut self) -> Option<Self::Item> {
-        self.slice_iter.next().map(|(entity, value)| (*entity, value) )
-    }
-}
-impl <'a, T> From<DenseMutIterator<'a, T>> for EntityComponentMutIterator<'a, T> {
-    fn from(value: DenseMutIterator<'a, T>) -> Self {
-        Self { slice_iter: value.slice_iter }
     }
 }
 
@@ -185,5 +154,15 @@ impl<'a, T> IntoIterator for &'a mut SparseSet<T> {
 
     fn into_iter(self) -> Self::IntoIter {
         self.iter_mut()
+    }
+}
+
+unsafe impl<T> EcsStorage for SparseSet<T> {
+    fn component_ptr(&self, entity: crate::entity::Entity) -> Option<*mut ()> {
+        self.get(entity).map(|c| (&raw const c).cast_mut().cast())
+    }
+
+    fn entities(&self) -> Box<dyn Iterator<Item=crate::entity::Entity> + '_> {
+        Box::new(self.entity_iter())
     }
 }

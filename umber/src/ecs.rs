@@ -1,11 +1,11 @@
 use std::{any::{Any, TypeId}, collections::hash_map::Entry, marker::PhantomData};
-use crate::{Component, component::{AddRemove, Get, GetMut}, entity::Entity, handle::{GlobalHandle, Handle}, query::{QueryBorrowMut, QueryTuple}, storage::{EcsStorageAssoc}};
+use crate::{Component, component::{AddRemove, Get, GetMut}, entity::Entity, handle::{GlobalHandle, Handle}, query::{QueryBorrowMut, query_tuple::{QueryTuple, ReadOnlyQueryTuple}}};
 use foldhash::{HashMap, HashMapExt};
 use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 
 pub struct Ecs {
     counter: AtomicU32,
-    entities: Vec<Entity>,
+    pub(crate) entities: Vec<Entity>,
 
     // pointers are Copy which skips the macro get_disjoint_mut dance
     globals: HashMap<TypeId, *mut dyn Any>,
@@ -55,7 +55,7 @@ pub struct Ecs {
     {
         let storage_id = TypeId::of::<T::Storage>();
         let container = self.storages.entry(storage_id)
-            .or_insert_with(|| Box::into_raw(Box::new(T::Storage::new())));
+            .or_insert_with(|| Box::into_raw(Box::new(T::Storage::default())));
         
         unsafe {container.cast::<T::Storage>().as_mut_unchecked()}
             .add(entity, component);
@@ -125,7 +125,7 @@ pub struct Ecs {
             iter_ptr: shortest,
         }
     }
-    pub fn query<QT: QueryTuple>(&self) -> QueryBorrowMut<'_, QT> {
+    pub fn query<QT: ReadOnlyQueryTuple>(&self) -> QueryBorrowMut<'_, QT> {
         let ptrs = QT::fetch(self);
         let shortest = unsafe {QT::shortest(&ptrs)};
         
